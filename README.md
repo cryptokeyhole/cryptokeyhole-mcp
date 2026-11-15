@@ -7,9 +7,10 @@ https://cryptokeyhole.com/api/v1/mcp
 ```
 
 - **Remote, nothing to install.** Streamable HTTP transport; point your MCP client at the URL above.
-- **No account, no API key.** The server answers without credentials and serves everything the CryptoKeyhole Free plan includes.
+- **No account or API key needed.** Without credentials the server serves everything the CryptoKeyhole Free plan includes. With an API key from a Plus, Pro or API & Team plan it reads what that plan includes ([Your plan and API key](#your-plan-and-api-key)).
 - **Our own data.** Bitcoin and Ethereum metrics are calculated from CryptoKeyhole's own full nodes; market series come from the market data CryptoKeyhole collects. Each result carries its source, method and attribution.
 - **Answers with charts.** The question tools answer common market questions in one call, with the time of the reading and a link to the page the figures come from; clients that show MCP Apps also get an interactive chart.
+- **Analysis, not just lookups.** The analysis tools find what is unusual right now, screen coins by their charts, combine metrics in formulas and correlate them.
 - **Exact values.** Numbers arrive as decimal strings with their finality, source clocks and revision, and missing data is reported as a gap, never as zero.
 - **Listed in the official MCP Registry** as [`com.cryptokeyhole/analytics`](https://registry.modelcontextprotocol.io/v0.1/servers?search=com.cryptokeyhole).
 
@@ -27,6 +28,7 @@ Documentation on the site: [cryptokeyhole.com/mcp/](https://cryptokeyhole.com/mc
   - [Gemini CLI](#gemini-cli)
   - [Antigravity](#antigravity)
   - [Any Streamable HTTP client](#any-streamable-http-client)
+- [Your plan and API key](#your-plan-and-api-key)
 - [Example prompts](#example-prompts)
 - [What the free server covers](#what-the-free-server-covers)
 - [Reading the results](#reading-the-results)
@@ -75,9 +77,32 @@ Any metric on the site, by its exact id:
 | `sma`, `smoothing` | Smoothing window in observations (0 for none) and its method: `sma`, `ema` or `median`. |
 | `publication` | A retained publication id, for the metrics that keep them. Leave it out for current data. |
 
+### Analysis tools
+
+These run CryptoKeyhole's own screener and formula workbench, on the plan the call reads with:
+
+| Tool | What it does |
+|---|---|
+| `find_extremes` | Which charts of a coin, or of every coin, stand furthest from normal right now: each chart's latest reading against its own last four years (z-score and percentile), high or low, with the days since it was last this far out. Narrow it with words such as "exchange", "funding" or "miners". Without an API key it shows the top rows of the free charts and counts the rest by the plan that shows them. |
+| `screen_assets` | Screens every coin by the latest readings of its charts, for example coins with MVRV below 1, funding below zero or price 60% under its high. A condition is `field:measure op number`, such as `market.Mvrv:v<1`, grouped with `all(...)` and `any(...)`. Without an API key it answers the first 10 coins at the daily close. |
+| `get_screener_fields` | Lists the fields `screen_assets` can test, with how many coins have each. Search them by words such as "mvrv", "funding" or "drawdown". |
+| `run_formula` | Combines up to eight metrics in a formula and returns the result as a series: `+ - * / ^` and functions such as `sma`, `ema`, `zscore`, `pct_change`, `rsi`, `drawdown`, `realized_vol` and `rebase`. Without an API key the inputs are free metrics at daily, weekly or monthly resolution. |
+| `correlate_metrics` | How closely two metrics move together over a window: the correlation of their period-over-period changes and of their levels, with the rolling correlation of changes. For example BTC's price against its exchange balance, or ETH's price against BTC's. |
+
+`screen_assets` measures:
+
+| Measure | Meaning |
+|---|---|
+| `v` | The latest reading. |
+| `p1`, `p7`, `p30`, `p90`, `p365` | The change in percent over that many days. |
+| `d1` to `d365` | The change in the chart's own unit over that many days. |
+| `z`, `q` | The reading's four-year z-score and percentile. |
+
+For example, `market.PriceUsdClose:p30<-30` finds the coins that have fallen more than 30% in 30 days, and `all(market.Mvrv:v<1,derivatives.FuturesFundingRatePerpetual:v<0)` the coins with an MVRV below 1 and negative futures funding.
+
 ## Setup
 
-The endpoint is the same for every client: `https://cryptokeyhole.com/api/v1/mcp`. Don't add an `Authorization` header or any other credentials; the server refuses requests that carry them.
+The endpoint is the same for every client: `https://cryptokeyhole.com/api/v1/mcp`. It needs no credentials. To read with a paid plan, add your API key as a header: see [Your plan and API key](#your-plan-and-api-key).
 
 ### Claude Code
 
@@ -226,6 +251,53 @@ curl -s https://cryptokeyhole.com/api/v1/mcp \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"fetch_metric","arguments":{"asset":"BTC","metric":"ckh.MayerMultiple","interval":"24h","start":1790812800}}}'
 ```
 
+## Your plan and API key
+
+Without a key the server reads what the Free plan includes. On Plus, Pro and API & Team, an API key makes it read with your plan: every chart the plan includes and its finer intervals, and on Pro and API & Team the screener across every coin. The site has the full list: [cryptokeyhole.com/mcp/](https://cryptokeyhole.com/mcp/).
+
+Make a key in the API keys section of your CryptoKeyhole account and send it as an `Authorization: Bearer <key>` header. Never put a key in the URL.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http cryptokeyhole https://cryptokeyhole.com/api/v1/mcp --header "Authorization: Bearer YOUR_API_KEY"
+```
+
+Cursor (`~/.cursor/mcp.json`). Gemini CLI takes the same `headers` in `~/.gemini/settings.json`, where the address is named `httpUrl`:
+
+```json
+{
+  "mcpServers": {
+    "cryptokeyhole": {
+      "url": "https://cryptokeyhole.com/api/v1/mcp",
+      "headers": { "Authorization": "Bearer YOUR_API_KEY" }
+    }
+  }
+}
+```
+
+VS Code (`.vscode/mcp.json`) asks for the key the first time the server starts and keeps it in its secret storage:
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "cryptokeyhole-key", "description": "CryptoKeyhole API key", "password": true }
+  ],
+  "servers": {
+    "cryptokeyhole": {
+      "type": "http",
+      "url": "https://cryptokeyhole.com/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${input:cryptokeyhole-key}" }
+    }
+  }
+}
+```
+
+- Each tool call made with a key counts as one API call of your plan. Starting a connection and listing the tools are not counted.
+- A key whose plan has no API access answers with the free tools. An unknown or revoked key is refused with HTTP 401.
+- Assistants that add a server from a web form with no headers, such as the Claude directory connector, use the free tools.
+- Charts above the Free plan are paid-plan data under the [terms of service](https://cryptokeyhole.com/terms/), not CC BY, and their results say so.
+
 ## Example prompts
 
 Once the server is connected, ask in plain language:
@@ -240,10 +312,14 @@ Once the server is connected, ask in plain language:
 - "Show the share of ETH that is staked, month by month since 2023."
 - "Which Ethereum metrics does CryptoKeyhole have about stablecoins? Describe how the supply one is calculated."
 - "Is the latest hour of Bitcoin data final yet? If not, why not?"
+- "Which Bitcoin charts are furthest from normal right now?"
+- "Which coins have fallen more than 30% in the past month?"
+- "Work out ETH's 30-day realized volatility and tell me how it compares with a year ago."
+- "How closely does ETH's price move with BTC's?"
 
 ## What the free server covers
 
-The MCP server reads what the CryptoKeyhole Free plan includes: the Free charts, current and with full history, at daily, weekly, monthly and yearly resolution. A metric that belongs to a paid plan answers with a short message naming the plan that includes it, so your assistant can tell the difference between "not free" and "no data".
+Without an API key the MCP server reads what the CryptoKeyhole Free plan includes: the Free charts, current and with full history, at daily, weekly, monthly and yearly resolution. A metric that belongs to a paid plan answers with the plan that includes it, its free sample window and the closest free metrics, so your assistant can tell the difference between "not free" and "no data".
 
 The metric ids are the same as on the site and in the [free REST API](https://cryptokeyhole.com/data-access/), so anything you find through the assistant can be opened as a chart at `https://cryptokeyhole.com/charts/<asset>/?metric=<id>`.
 
@@ -255,7 +331,7 @@ The metric ids are the same as on the site and in the [free REST API](https://cr
 - **Finality.** Every observation says whether it is final, partial or provisional. Bitcoin's latest hour stays delayed until the chain's median time past seals it; Ethereum-based series publish once Ethereum has finalised the hour; market series publish once each hour has closed. Partial or provisional values can still change.
 - **Held metrics.** A metric that is not yet published is reported as held, with the reason, rather than with substitute values.
 - **Not an atomic snapshot.** Bulk reads are taken one after another.
-- **Attribution.** Results carry each series' source and attribution. Keep them when you reuse the data; see the [terms of service](https://cryptokeyhole.com/terms/).
+- **Attribution.** Results carry each series' source and attribution. Keep them when you reuse the data. Free metrics and the answers are licensed [CC BY 4.0](https://cryptokeyhole.com/methodology/#licence-title): credit CryptoKeyhole with a link to the chart or page.
 
 ## Other ways to get the data
 
@@ -276,6 +352,6 @@ curl -s 'https://registry.modelcontextprotocol.io/v0.1/servers?search=com.crypto
 
 ## Licence
 
-The contents of this repository (documentation and configuration examples) are under the [MIT licence](LICENSE). Data served by the MCP server is covered by CryptoKeyhole's [terms of service](https://cryptokeyhole.com/terms/).
+The contents of this repository (documentation and configuration examples) are under the [MIT licence](LICENSE). Free data served by the MCP server is licensed [CC BY 4.0](https://cryptokeyhole.com/methodology/#licence-title) (credit CryptoKeyhole with a link); paid-plan data is covered by CryptoKeyhole's [terms of service](https://cryptokeyhole.com/terms/).
 
 Questions or problems: open an [issue](https://github.com/cryptokeyhole/cryptokeyhole-mcp/issues).
