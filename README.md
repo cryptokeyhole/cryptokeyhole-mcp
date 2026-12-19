@@ -1,5 +1,7 @@
 # CryptoKeyhole MCP Server
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-cryptokeyhole-cryptokeyhole-mcp-ffe0a168/badge.svg)](https://www.tensorblock.co/mcp/servers/github-cryptokeyhole-cryptokeyhole-mcp-ffe0a168)
+
 A hosted, read-only [Model Context Protocol](https://modelcontextprotocol.io) server that gives AI assistants and agents direct access to [CryptoKeyhole](https://cryptokeyhole.com) on-chain and market metrics for Bitcoin, Ethereum and a growing list of coins.
 
 ```
